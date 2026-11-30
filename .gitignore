@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE
+.vscode/
+
+# Environment/configuration
+.env
+*.env
+
+# RTDS/data files - patient identifiable data must never be committed
+*.csv
+*.xlsx
+*.xls
+
+# Generated outputs
+output/
+reports/
+
+# OS
+Thumbs.db
+.DS_Store
