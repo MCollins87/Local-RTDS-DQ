@@ -9,9 +9,7 @@ def get_input_dir() -> Path:
     value = os.environ.get("RTDS_DQ_INPUT_DIR")
 
     if not value:
-        raise RuntimeError(
-            "RTDS_DQ_INPUT_DIR environment variable is not configured."
-        )
+        raise RuntimeError("RTDS_DQ_INPUT_DIR environment variable is not configured.")
 
     return Path(value)
 
@@ -21,8 +19,6 @@ def get_output_dir() -> Path:
     value = os.environ.get("RTDS_DQ_OUTPUT_DIR")
 
     if not value:
-        raise RuntimeError(
-            "RTDS_DQ_OUTPUT_DIR environment variable is not configured."
-        )
+        raise RuntimeError("RTDS_DQ_OUTPUT_DIR environment variable is not configured.")
 
     return Path(value)
