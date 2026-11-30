@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-rtds-dq"
+version = "0.1.0"
+description = "Local pre-submission data quality validation for RTDS extracts from ARIA."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "pandas==3.1.1",
+    "openpyxl==3.1.5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

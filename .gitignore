@@ -4,6 +4,11 @@ __pycache__/
 .venv/
 venv/
 
+# Python packaging/build artifacts
+*.egg-info/
+build/
+dist/
+
 # IDE
 .vscode/
 

@@ -46,6 +46,24 @@ The application will receive input and output locations through external configu
 
 This separation is intentional to reduce the risk of patient-identifiable information being committed to source control.
 
+### Configuration
+
+Application configuration is provided through environment variables rather than being hard-coded into the application.
+
+The following variables are currently required:
+
+| Variable | Purpose |
+| --- | --- |
+| `RTDS_DQ_INPUT_DIR` | Directory containing RTDS input files to be validated |
+| `RTDS_DQ_OUTPUT_DIR` | Directory where generated data quality reports will be written |
+
+For local development, these may point to directories outside the repository, for example:
+
+- `RTDS_DQ_INPUT_DIR=C:\RTDS-DQ-Test\input`
+- `RTDS_DQ_OUTPUT_DIR=C:\RTDS-DQ-Test\output`
+
+Environment-specific paths must not be committed to the repository.
+
 ## Validation Sources
 
 Validation rules are derived from:
