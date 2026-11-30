@@ -20,7 +20,7 @@ Critical
 
 ### Rule
 
-The treatment modality must contain one of the following values:
+For non-QC patients the treatment modality must contain one of the following values:
 
 - `1`: external beam radiotherapy
 - `2`: brachytherapy

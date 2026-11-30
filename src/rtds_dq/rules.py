@@ -39,13 +39,23 @@ def normalise_text(series: pd.Series) -> pd.Series:
     return series.fillna("").astype(str).str.strip()
 
 
+def is_qc_patient(prescription: pd.DataFrame) -> pd.Series:
+    """Return whether each CSV2 row represents a QC patient."""
+    local_identifier = normalise_text(prescription[LOCAL_PATIENT_IDENTIFIER_COLUMN])
+
+    return local_identifier.str.lower().str.startswith(QC_PATIENT_PREFIX)
+
+
 def find_invalid_treatment_modality(
     prescription: pd.DataFrame,
 ) -> list[ValidationFinding]:
-    """Return one DQ-001 finding per patient with an invalid modality."""
+    """Return one DQ-001 finding per non-QC patient with an invalid modality."""
     modality = normalise_text(prescription[TREATMENT_MODALITY_COLUMN])
 
-    invalid_rows = prescription.loc[~modality.isin(VALID_TREATMENT_MODALITIES)].copy()
+    invalid_modality = ~modality.isin(VALID_TREATMENT_MODALITIES)
+    reportable_rows = invalid_modality & ~is_qc_patient(prescription)
+
+    invalid_rows = prescription.loc[reportable_rows].copy()
 
     invalid_rows["_NORMALISED_MODALITY"] = modality.loc[invalid_rows.index].replace(
         "", "<BLANK>"
@@ -100,9 +110,7 @@ def find_invalid_identifier_linkage(
     prescription: pd.DataFrame,
 ) -> list[ValidationFinding]:
     """Return one DQ-002 finding per non-QC patient with invalid identifiers."""
-    local_identifier = normalise_text(prescription[LOCAL_PATIENT_IDENTIFIER_COLUMN])
-
-    is_qc_patient = local_identifier.str.lower().str.startswith(QC_PATIENT_PREFIX)
+    is_qc = is_qc_patient(prescription)
 
     invalid_identifier_masks: dict[str, pd.Series] = {}
 
@@ -120,7 +128,7 @@ def find_invalid_identifier_linkage(
 
     has_invalid_identifier = invalid_identifier_frame.any(axis=1)
 
-    reportable_rows = has_invalid_identifier & ~is_qc_patient
+    reportable_rows = has_invalid_identifier & ~is_qc
 
     if not reportable_rows.any():
         return []

@@ -124,6 +124,20 @@ def test_dq001_reports_separate_patients():
     }
 
 
+def test_dq001_excludes_qc_patient():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["  ZQC001  "],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "RADIOTHERAPY_TREATMENT_MODALITY": ["Benign"],
+        }
+    )
+
+    findings = find_invalid_treatment_modality(prescription)
+
+    assert findings == []
+
+
 def test_dq002_returns_no_findings_for_valid_identifier_chain():
     prescription = pd.DataFrame([make_identifier_row()])
 
