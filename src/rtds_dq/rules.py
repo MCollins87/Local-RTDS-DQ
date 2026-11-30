@@ -1,0 +1,182 @@
+"""RTDS data-quality validation rules."""
+
+from dataclasses import dataclass
+
+import pandas as pd
+
+VALID_TREATMENT_MODALITIES = {"1", "2"}
+
+LOCAL_PATIENT_IDENTIFIER_COLUMN = "LOCAL_PATIENT_IDENTIFIER"
+TRUST_PATIENT_IDENTIFIER_COLUMN = "TRUST_INTERNAL_SYSTEM_PATIENT_ID"
+TREATMENT_MODALITY_COLUMN = "RADIOTHERAPY_TREATMENT_MODALITY"
+
+IDENTIFIER_COLUMNS = {
+    "Episode": "RADIOTHERAPY_EPISODE_IDENTIFIER",
+    "Prescription": "RADIOTHERAPY_PRESCRIPTION_IDENTIFIER",
+    "Plan": "RADIOTHERAPY_PLAN_IDENTIFIER",
+    "Exposure": "RADIOTHERAPY_EXPOSURE_IDENTIFIER",
+}
+
+EXPECTED_IDENTIFIER_PREFIX = "RHU."
+QC_PATIENT_PREFIX = "z"
+
+
+@dataclass(frozen=True)
+class ValidationFinding:
+    """A patient-level RTDS data-quality finding."""
+
+    rule_id: str
+    severity: str
+    local_patient_identifier: str
+    trust_internal_system_patient_id: str
+    issue: str
+    observed_values: str
+    source_row_count: int
+
+
+def normalise_text(series: pd.Series) -> pd.Series:
+    """Return trimmed string values, replacing missing values with blanks."""
+    return series.fillna("").astype(str).str.strip()
+
+
+def find_invalid_treatment_modality(
+    prescription: pd.DataFrame,
+) -> list[ValidationFinding]:
+    """Return one DQ-001 finding per patient with an invalid modality."""
+    modality = normalise_text(prescription[TREATMENT_MODALITY_COLUMN])
+
+    invalid_rows = prescription.loc[~modality.isin(VALID_TREATMENT_MODALITIES)].copy()
+
+    invalid_rows["_NORMALISED_MODALITY"] = modality.loc[invalid_rows.index].replace(
+        "", "<BLANK>"
+    )
+
+    if invalid_rows.empty:
+        return []
+
+    findings: list[ValidationFinding] = []
+
+    grouped = invalid_rows.groupby(
+        [
+            LOCAL_PATIENT_IDENTIFIER_COLUMN,
+            TRUST_PATIENT_IDENTIFIER_COLUMN,
+        ],
+        dropna=False,
+        sort=True,
+    )
+
+    for (
+        local_patient_identifier,
+        trust_internal_system_patient_id,
+    ), patient_rows in grouped:
+        observed_values = sorted(patient_rows["_NORMALISED_MODALITY"].unique())
+
+        findings.append(
+            ValidationFinding(
+                rule_id="RTDS-DQ-001",
+                severity="Critical",
+                local_patient_identifier=(
+                    ""
+                    if pd.isna(local_patient_identifier)
+                    else str(local_patient_identifier).strip()
+                ),
+                trust_internal_system_patient_id=(
+                    ""
+                    if pd.isna(trust_internal_system_patient_id)
+                    else str(trust_internal_system_patient_id).strip()
+                ),
+                issue=(
+                    "Treatment modality must be 1 (external beam) or 2 (brachytherapy)."
+                ),
+                observed_values="; ".join(observed_values),
+                source_row_count=len(patient_rows),
+            )
+        )
+
+    return findings
+
+
+def find_invalid_identifier_linkage(
+    prescription: pd.DataFrame,
+) -> list[ValidationFinding]:
+    """Return one DQ-002 finding per non-QC patient with invalid identifiers."""
+    local_identifier = normalise_text(prescription[LOCAL_PATIENT_IDENTIFIER_COLUMN])
+
+    is_qc_patient = local_identifier.str.lower().str.startswith(QC_PATIENT_PREFIX)
+
+    invalid_identifier_masks: dict[str, pd.Series] = {}
+
+    for identifier_level, column in IDENTIFIER_COLUMNS.items():
+        values = normalise_text(prescription[column])
+
+        invalid_identifier_masks[identifier_level] = ~values.str.startswith(
+            EXPECTED_IDENTIFIER_PREFIX
+        )
+
+    invalid_identifier_frame = pd.DataFrame(
+        invalid_identifier_masks,
+        index=prescription.index,
+    )
+
+    has_invalid_identifier = invalid_identifier_frame.any(axis=1)
+
+    reportable_rows = has_invalid_identifier & ~is_qc_patient
+
+    if not reportable_rows.any():
+        return []
+
+    invalid_rows = prescription.loc[reportable_rows].copy()
+
+    for identifier_level in IDENTIFIER_COLUMNS:
+        invalid_rows[f"_INVALID_{identifier_level.upper()}"] = (
+            invalid_identifier_frame.loc[
+                invalid_rows.index,
+                identifier_level,
+            ]
+        )
+
+    findings: list[ValidationFinding] = []
+
+    grouped = invalid_rows.groupby(
+        [
+            LOCAL_PATIENT_IDENTIFIER_COLUMN,
+            TRUST_PATIENT_IDENTIFIER_COLUMN,
+        ],
+        dropna=False,
+        sort=True,
+    )
+
+    for (
+        local_patient_identifier,
+        trust_internal_system_patient_id,
+    ), patient_rows in grouped:
+        failed_levels = [
+            identifier_level
+            for identifier_level in IDENTIFIER_COLUMNS
+            if patient_rows[f"_INVALID_{identifier_level.upper()}"].any()
+        ]
+
+        findings.append(
+            ValidationFinding(
+                rule_id="RTDS-DQ-002",
+                severity="Critical",
+                local_patient_identifier=(
+                    ""
+                    if pd.isna(local_patient_identifier)
+                    else str(local_patient_identifier).strip()
+                ),
+                trust_internal_system_patient_id=(
+                    ""
+                    if pd.isna(trust_internal_system_patient_id)
+                    else str(trust_internal_system_patient_id).strip()
+                ),
+                issue=(
+                    "One or more derived RTDS identifiers do not "
+                    "start with the expected RHU. prefix."
+                ),
+                observed_values="; ".join(failed_levels),
+                source_row_count=len(patient_rows),
+            )
+        )
+
+    return findings

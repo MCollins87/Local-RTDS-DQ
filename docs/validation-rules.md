@@ -1,0 +1,129 @@
+# RTDS validation rules
+
+## RTDS-DQ-001: Invalid treatment modality
+
+### Status
+
+Implemented locally and pending comparison with the NDRS Batch Report.
+
+### Dataset
+
+CSV2 Prescription
+
+### Field
+
+`RADIOTHERAPY_TREATMENT_MODALITY`
+
+### Severity
+
+Critical
+
+### Rule
+
+The treatment modality must contain one of the following values:
+
+- `1`: external beam radiotherapy
+- `2`: brachytherapy
+
+Blank values, legacy RTDS values and any value other than `1` or `2` are invalid.
+
+The rule reports one finding per affected patient, regardless of how many CSV2 exposure rows contain the invalid value.
+
+Where a patient has more than one invalid modality value, all distinct invalid values are included in the finding.
+
+### November 2026 validation benchmark
+
+The November 2026 CSV2 extract contains 284 invalid rows:
+
+- `Benign`: 190 rows
+- blank: 77 rows
+- `Cat 1 or 2`: 15 rows
+- `Cat 3`: 2 rows
+
+November 2026 validation result: 284 source rows affecting 10 patients.
+
+### ARIA correction guidance
+
+Review the treatment modality associated with the affected treatment episode or prescription.
+
+The valid RTDS v6 values are:
+
+- `1`: external beam radiotherapy
+- `2`: brachytherapy
+
+Text values including `Benign`, `Cat 1 or 2` and `Cat 3` are legacy values from the previous use of this field and must be replaced with the correct RTDS v6 modality.
+
+---
+
+## RTDS-DQ-002: Invalid RTDS identifier linkage
+
+### Status
+
+Draft - implementation pending.
+
+### Dataset
+
+CSV2 Prescription
+
+### Fields
+
+- `RADIOTHERAPY_EPISODE_IDENTIFIER`
+- `RADIOTHERAPY_PRESCRIPTION_IDENTIFIER`
+- `RADIOTHERAPY_PLAN_IDENTIFIER`
+- `RADIOTHERAPY_EXPOSURE_IDENTIFIER`
+
+### Severity
+
+Critical
+
+### Rule
+
+For non-QC patients, each derived RTDS identifier must start with `RHU.`.
+
+The rule reports one finding per affected patient and identifies which identifier levels failed.
+
+A patient is considered a QC patient when `LOCAL_PATIENT_IDENTIFIER`, after removal of surrounding whitespace, starts with `z`. The comparison is case-insensitive.
+
+QC patients are excluded from this linkage rule.
+
+### November 2026 validation benchmark
+
+Before applying the QC exclusion, 298 CSV2 rows have a complete identifier-chain failure:
+
+- episode identifier invalid;
+- prescription identifier invalid;
+- plan identifier invalid;
+- exposure identifier invalid.
+
+No partial identifier-chain failures were observed in the November extract.
+
+November 2026 validation result before QC exclusion:
+
+- 298 rows had complete identifier-chain failure.
+- No partial identifier-chain failures were observed.
+
+After applying the QC-patient exclusion:
+
+- 233 source rows were excluded as QC activity;
+- 65 source rows remained reportable;
+- the 65 rows represented 3 affected patients;
+- all 3 reportable patients had complete Episode, Prescription, Plan and Exposure identifier failure.
+
+### ARIA correction guidance
+
+Review the ARIA configuration and naming used to establish the RTDS linkage.
+
+Potential causes include:
+
+- incorrect course numbering affecting linkage to the corresponding `DTT_n` and `RTT_n` pathway tasks;
+- missing or incorrect pathway task numbering;
+- plan names not following the required `A1`, `A2`, `A3` sequence within the course;
+- other failure of the Varian RTDS report SQL to establish the episode, prescription, plan and exposure hierarchy.
+
+Course numbers and A-plan numbers serve different purposes and must not be compared directly.
+
+A course may legitimately contain multiple plans, for example:
+
+- `A1`: primary treatment plan;
+- `A2`: replan;
+- `A3`: nodal boost or another additional plan.

@@ -1,0 +1,244 @@
+"""Tests for RTDS data-quality validation rules."""
+
+import pandas as pd
+
+from rtds_dq.rules import (
+    find_invalid_identifier_linkage,
+    find_invalid_treatment_modality,
+)
+
+
+def make_identifier_row(
+    local_patient_identifier: str = "P001",
+    trust_patient_identifier: str = "1001",
+    episode_identifier: str = "RHU.1001.2001",
+    prescription_identifier: str = "RHU.1001.2001.3001",
+    plan_identifier: str = "RHU.1001.2001.3001.4001",
+    exposure_identifier: str = "RHU.1001.2001.3001.4001.5001",
+) -> dict[str, str]:
+    """Return a synthetic CSV2 row for identifier-linkage tests."""
+    return {
+        "LOCAL_PATIENT_IDENTIFIER": local_patient_identifier,
+        "TRUST_INTERNAL_SYSTEM_PATIENT_ID": trust_patient_identifier,
+        "RADIOTHERAPY_EPISODE_IDENTIFIER": episode_identifier,
+        "RADIOTHERAPY_PRESCRIPTION_IDENTIFIER": (prescription_identifier),
+        "RADIOTHERAPY_PLAN_IDENTIFIER": plan_identifier,
+        "RADIOTHERAPY_EXPOSURE_IDENTIFIER": exposure_identifier,
+    }
+
+
+def test_dq001_returns_no_findings_for_valid_modalities():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001", "P002"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001", "1002"],
+            "RADIOTHERAPY_TREATMENT_MODALITY": ["1", "2"],
+        }
+    )
+
+    findings = find_invalid_treatment_modality(prescription)
+
+    assert findings == []
+
+
+def test_dq001_flags_invalid_modality():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "RADIOTHERAPY_TREATMENT_MODALITY": ["Benign"],
+        }
+    )
+
+    findings = find_invalid_treatment_modality(prescription)
+
+    assert len(findings) == 1
+    assert findings[0].rule_id == "RTDS-DQ-001"
+    assert findings[0].severity == "Critical"
+    assert findings[0].local_patient_identifier == "P001"
+    assert findings[0].observed_values == "Benign"
+    assert findings[0].source_row_count == 1
+
+
+def test_dq001_flags_blank_modality():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "RADIOTHERAPY_TREATMENT_MODALITY": [None],
+        }
+    )
+
+    findings = find_invalid_treatment_modality(prescription)
+
+    assert len(findings) == 1
+    assert findings[0].observed_values == "<BLANK>"
+
+
+def test_dq001_groups_repeated_rows_by_patient():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": [
+                "P001",
+                "P001",
+                "P001",
+            ],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": [
+                "1001",
+                "1001",
+                "1001",
+            ],
+            "RADIOTHERAPY_TREATMENT_MODALITY": [
+                "Benign",
+                "Benign",
+                None,
+            ],
+        }
+    )
+
+    findings = find_invalid_treatment_modality(prescription)
+
+    assert len(findings) == 1
+    assert findings[0].observed_values == "<BLANK>; Benign"
+    assert findings[0].source_row_count == 3
+
+
+def test_dq001_reports_separate_patients():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001", "P002"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001", "1002"],
+            "RADIOTHERAPY_TREATMENT_MODALITY": [
+                "Benign",
+                "Cat 3",
+            ],
+        }
+    )
+
+    findings = find_invalid_treatment_modality(prescription)
+
+    assert len(findings) == 2
+    assert {finding.local_patient_identifier for finding in findings} == {
+        "P001",
+        "P002",
+    }
+
+
+def test_dq002_returns_no_findings_for_valid_identifier_chain():
+    prescription = pd.DataFrame([make_identifier_row()])
+
+    findings = find_invalid_identifier_linkage(prescription)
+
+    assert findings == []
+
+
+def test_dq002_flags_complete_identifier_chain_failure():
+    prescription = pd.DataFrame(
+        [
+            make_identifier_row(
+                episode_identifier=".1001.2001",
+                prescription_identifier=".1001.2001.3001",
+                plan_identifier=".1001.2001.3001.4001",
+                exposure_identifier=".1001.2001.3001.4001.5001",
+            )
+        ]
+    )
+
+    findings = find_invalid_identifier_linkage(prescription)
+
+    assert len(findings) == 1
+    assert findings[0].rule_id == "RTDS-DQ-002"
+    assert findings[0].severity == "Critical"
+    assert findings[0].observed_values == ("Episode; Prescription; Plan; Exposure")
+    assert findings[0].source_row_count == 1
+
+
+def test_dq002_flags_partial_identifier_failure():
+    prescription = pd.DataFrame(
+        [
+            make_identifier_row(
+                plan_identifier=".1001.2001.3001.4001",
+            )
+        ]
+    )
+
+    findings = find_invalid_identifier_linkage(prescription)
+
+    assert len(findings) == 1
+    assert findings[0].observed_values == "Plan"
+
+
+def test_dq002_excludes_lowercase_z_qc_patient():
+    prescription = pd.DataFrame(
+        [
+            make_identifier_row(
+                local_patient_identifier="zQC001",
+                episode_identifier="invalid",
+                prescription_identifier="invalid",
+                plan_identifier="invalid",
+                exposure_identifier="invalid",
+            )
+        ]
+    )
+
+    findings = find_invalid_identifier_linkage(prescription)
+
+    assert findings == []
+
+
+def test_dq002_excludes_uppercase_z_qc_patient():
+    prescription = pd.DataFrame(
+        [
+            make_identifier_row(
+                local_patient_identifier="ZQC001",
+                episode_identifier="invalid",
+                prescription_identifier="invalid",
+                plan_identifier="invalid",
+                exposure_identifier="invalid",
+            )
+        ]
+    )
+
+    findings = find_invalid_identifier_linkage(prescription)
+
+    assert findings == []
+
+
+def test_dq002_trims_qc_patient_identifier_before_exclusion():
+    prescription = pd.DataFrame(
+        [
+            make_identifier_row(
+                local_patient_identifier="  zQC001  ",
+                episode_identifier="invalid",
+                prescription_identifier="invalid",
+                plan_identifier="invalid",
+                exposure_identifier="invalid",
+            )
+        ]
+    )
+
+    findings = find_invalid_identifier_linkage(prescription)
+
+    assert findings == []
+
+
+def test_dq002_groups_repeated_invalid_rows_by_patient():
+    invalid_row = make_identifier_row(
+        episode_identifier="invalid",
+        prescription_identifier="invalid",
+        plan_identifier="invalid",
+        exposure_identifier="invalid",
+    )
+
+    prescription = pd.DataFrame(
+        [
+            invalid_row,
+            invalid_row,
+            invalid_row,
+        ]
+    )
+
+    findings = find_invalid_identifier_linkage(prescription)
+
+    assert len(findings) == 1
+    assert findings[0].source_row_count == 3
