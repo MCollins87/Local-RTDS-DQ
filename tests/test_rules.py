@@ -5,6 +5,7 @@ import pandas as pd
 from rtds_dq.rules import (
     find_invalid_identifier_linkage,
     find_invalid_treatment_modality,
+    find_missing_decision_to_treat_date,
 )
 
 
@@ -256,3 +257,48 @@ def test_dq002_groups_repeated_invalid_rows_by_patient():
 
     assert len(findings) == 1
     assert findings[0].source_row_count == 3
+
+
+def test_dq003_returns_no_findings_when_decision_date_present():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "DECISION_TO_TREAT_DATE_RADIOTHERAPY_TREATMENT_EPISODE": ["2026-11-01"],
+        }
+    )
+
+    findings = find_missing_decision_to_treat_date(prescription)
+
+    assert findings == []
+
+
+def test_dq003_flags_missing_decision_date():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "DECISION_TO_TREAT_DATE_RADIOTHERAPY_TREATMENT_EPISODE": [None],
+        }
+    )
+
+    findings = find_missing_decision_to_treat_date(prescription)
+
+    assert len(findings) == 1
+    assert findings[0].rule_id == "RTDS-DQ-003"
+    assert findings[0].severity == "Critical"
+    assert findings[0].observed_values == "<BLANK>"
+
+
+def test_dq003_excludes_qc_patient():
+    prescription = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["  ZQC001  "],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "DECISION_TO_TREAT_DATE_RADIOTHERAPY_TREATMENT_EPISODE": [None],
+        }
+    )
+
+    findings = find_missing_decision_to_treat_date(prescription)
+
+    assert findings == []

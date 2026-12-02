@@ -127,3 +127,51 @@ A course may legitimately contain multiple plans, for example:
 - `A1`: primary treatment plan;
 - `A2`: replan;
 - `A3`: nodal boost or another additional plan.
+
+## RTDS-DQ-003: Missing Decision to Treat date
+
+### Status
+
+Implemented and validated against the November 2026 ARIA and NDRS extracts.
+
+### Dataset
+
+CSV2 Prescription
+
+### Field
+
+`DECISION_TO_TREAT_DATE_RADIOTHERAPY_TREATMENT_EPISODE`
+
+### Severity
+
+Critical
+
+### Rule
+
+For non-QC patients, the Decision to Treat date must be populated.
+
+A patient is considered a QC patient when `LOCAL_PATIENT_IDENTIFIER`, after trimming whitespace, starts with `z`. The comparison is case-insensitive.
+
+The rule reports one finding per affected patient and includes the number of contributing CSV2 source rows.
+
+### November 2026 validation
+
+Before source correction:
+
+- 14 affected patients;
+- 76 contributing CSV2 rows.
+
+The locally identified patient population reconciled with the NDRS Critical `decisiontotreatdate: can't be blank` population.
+
+After correcting the Decision to Treat dates in ARIA and generating fresh extracts:
+
+- 0 affected patients;
+- 0 contributing CSV2 rows.
+
+A subsequent NDRS validation contained no remaining Critical missing Decision to Treat errors.
+
+### Limitation
+
+This rule checks only whether the Decision to Treat date is missing.
+
+It does not implement the separate NDRS Warning rules concerning relationships between Decision to Treat, ECAD, referral date, planning date and radiotherapy priority.

@@ -9,6 +9,7 @@ VALID_TREATMENT_MODALITIES = {"1", "2"}
 LOCAL_PATIENT_IDENTIFIER_COLUMN = "LOCAL_PATIENT_IDENTIFIER"
 TRUST_PATIENT_IDENTIFIER_COLUMN = "TRUST_INTERNAL_SYSTEM_PATIENT_ID"
 TREATMENT_MODALITY_COLUMN = "RADIOTHERAPY_TREATMENT_MODALITY"
+DECISION_TO_TREAT_DATE_COLUMN = "DECISION_TO_TREAT_DATE_RADIOTHERAPY_TREATMENT_EPISODE"
 
 IDENTIFIER_COLUMNS = {
     "Episode": "RADIOTHERAPY_EPISODE_IDENTIFIER",
@@ -183,6 +184,58 @@ def find_invalid_identifier_linkage(
                     "start with the expected RHU. prefix."
                 ),
                 observed_values="; ".join(failed_levels),
+                source_row_count=len(patient_rows),
+            )
+        )
+
+    return findings
+
+
+def find_missing_decision_to_treat_date(
+    prescription: pd.DataFrame,
+) -> list[ValidationFinding]:
+    """Return one DQ-003 finding per non-QC patient with a missing DTT date."""
+    decision_date = normalise_text(prescription[DECISION_TO_TREAT_DATE_COLUMN])
+
+    missing_date = decision_date.eq("")
+    reportable_rows = missing_date & ~is_qc_patient(prescription)
+
+    invalid_rows = prescription.loc[reportable_rows].copy()
+
+    if invalid_rows.empty:
+        return []
+
+    findings: list[ValidationFinding] = []
+
+    grouped = invalid_rows.groupby(
+        [
+            LOCAL_PATIENT_IDENTIFIER_COLUMN,
+            TRUST_PATIENT_IDENTIFIER_COLUMN,
+        ],
+        dropna=False,
+        sort=True,
+    )
+
+    for (
+        local_patient_identifier,
+        trust_internal_system_patient_id,
+    ), patient_rows in grouped:
+        findings.append(
+            ValidationFinding(
+                rule_id="RTDS-DQ-003",
+                severity="Critical",
+                local_patient_identifier=(
+                    ""
+                    if pd.isna(local_patient_identifier)
+                    else str(local_patient_identifier).strip()
+                ),
+                trust_internal_system_patient_id=(
+                    ""
+                    if pd.isna(trust_internal_system_patient_id)
+                    else str(trust_internal_system_patient_id).strip()
+                ),
+                issue="Decision to Treat date is missing.",
+                observed_values="<BLANK>",
                 source_row_count=len(patient_rows),
             )
         )
