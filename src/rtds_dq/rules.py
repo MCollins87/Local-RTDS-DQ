@@ -21,6 +21,25 @@ IDENTIFIER_COLUMNS = {
 EXPECTED_IDENTIFIER_PREFIX = "RHU."
 QC_PATIENT_PREFIX = "z"
 
+ATTENDANCE_OPCS_COLUMN = "RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS"
+EXTERNAL_BEAM_FRACTION_CODE = "X654"
+VALID_DELIVERY_OPCS_CODES = {
+    "Y911",
+    "Y912",
+    "Y913",
+    "Y914",
+    "Y915",
+    "Y916",
+    "Y917",
+    "Y918",
+    "Y919",
+    "O441",
+    "O442",
+    "O448",
+    "O449",
+    "A107",
+}
+
 
 @dataclass(frozen=True)
 class ValidationFinding:
@@ -45,6 +64,13 @@ def is_qc_patient(prescription: pd.DataFrame) -> pd.Series:
     local_identifier = normalise_text(prescription[LOCAL_PATIENT_IDENTIFIER_COLUMN])
 
     return local_identifier.str.lower().str.startswith(QC_PATIENT_PREFIX)
+
+
+def parse_opcs_codes(value: object) -> set[str]:
+    """Return normalised OPCS codes from a semicolon-seperated RTDS value."""
+    if pd.isna(value):
+        return set()
+    return {code.strip().upper() for code in str(value).split(";") if code.strip()}
 
 
 def find_invalid_treatment_modality(
@@ -236,6 +262,67 @@ def find_missing_decision_to_treat_date(
                 ),
                 issue="Decision to Treat date is missing.",
                 observed_values="<BLANK>",
+                source_row_count=len(patient_rows),
+            )
+        )
+
+    return findings
+
+
+def find_missing_delivery_opcs(
+    attendance: pd.DataFrame,
+) -> list[ValidationFinding]:
+    """Return one DQ-004 finding per patient missing a delivery OPCS code."""
+    findings_rows: list[int] = []
+
+    for index, value in attendance[ATTENDANCE_OPCS_COLUMN].items():
+        codes = parse_opcs_codes(value)
+
+        has_x654 = EXTERNAL_BEAM_FRACTION_CODE in codes
+        has_delivery_code = bool(codes & VALID_DELIVERY_OPCS_CODES)
+
+        if has_x654 and not has_delivery_code:
+            findings_rows.append(index)
+
+    if not findings_rows:
+        return []
+
+    invalid_rows = attendance.loc[findings_rows].copy()
+
+    findings: list[ValidationFinding] = []
+
+    grouped = invalid_rows.groupby(
+        [
+            LOCAL_PATIENT_IDENTIFIER_COLUMN,
+            TRUST_PATIENT_IDENTIFIER_COLUMN,
+        ],
+        dropna=False,
+        sort=True,
+    )
+
+    for (
+        local_patient_identifier,
+        trust_internal_system_patient_id,
+    ), patient_rows in grouped:
+        findings.append(
+            ValidationFinding(
+                rule_id="RTDS-DQ-004",
+                severity="Critical",
+                local_patient_identifier=(
+                    ""
+                    if pd.isna(local_patient_identifier)
+                    else str(local_patient_identifier).strip()
+                ),
+                trust_internal_system_patient_id=(
+                    ""
+                    if pd.isna(trust_internal_system_patient_id)
+                    else str(trust_internal_system_patient_id).strip()
+                ),
+                issue=(
+                    "X654 is present without an associated "
+                    "radiotherapy delivery OPCS code."
+                ),
+                observed_values="X654",
                 source_row_count=len(patient_rows),
             )
         )

@@ -6,6 +6,7 @@ from rtds_dq.rules import (
     find_invalid_identifier_linkage,
     find_invalid_treatment_modality,
     find_missing_decision_to_treat_date,
+    find_missing_delivery_opcs,
 )
 
 
@@ -302,3 +303,119 @@ def test_dq003_excludes_qc_patient():
     findings = find_missing_decision_to_treat_date(prescription)
 
     assert findings == []
+
+
+def test_dq004_passes_when_x654_has_delivery_code():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS": ["X654;Y914"],
+        }
+    )
+
+    findings = find_missing_delivery_opcs(attendance)
+
+    assert findings == []
+
+
+def test_dq004_flags_x654_without_delivery_code():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS": ["X654"],
+        }
+    )
+
+    findings = find_missing_delivery_opcs(attendance)
+
+    assert len(findings) == 1
+    assert findings[0].rule_id == "RTDS-DQ-004"
+    assert findings[0].severity == "Critical"
+    assert findings[0].source_row_count == 1
+
+
+def test_dq004_does_not_flag_blank_opcs():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS": [None],
+        }
+    )
+
+    findings = find_missing_delivery_opcs(attendance)
+
+    assert findings == []
+
+
+def test_dq004_accepts_each_valid_delivery_code():
+    for delivery_code in [
+        "Y911",
+        "Y912",
+        "Y913",
+        "Y914",
+        "Y915",
+        "Y916",
+        "Y917",
+        "Y918",
+        "Y919",
+        "O441",
+        "O442",
+        "O448",
+        "O449",
+        "A107",
+    ]:
+        attendance = pd.DataFrame(
+            {
+                "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+                "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+                "RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS": [f"X654;{delivery_code}"],
+            }
+        )
+
+        findings = find_missing_delivery_opcs(attendance)
+
+        assert findings == []
+
+
+def test_dq004_parses_codes_case_insensitively_and_trims_whitespace():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS": [" x654 ; y914 "],
+        }
+    )
+
+    findings = find_missing_delivery_opcs(attendance)
+
+    assert findings == []
+
+
+def test_dq004_groups_multiple_attendances_by_patient():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": [
+                "P001",
+                "P001",
+                "P001",
+            ],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": [
+                "1001",
+                "1001",
+                "1001",
+            ],
+            "RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS": [
+                "X654",
+                "X654",
+                "X654;Y914",
+            ],
+        }
+    )
+
+    findings = find_missing_delivery_opcs(attendance)
+
+    assert len(findings) == 1
+    assert findings[0].source_row_count == 2

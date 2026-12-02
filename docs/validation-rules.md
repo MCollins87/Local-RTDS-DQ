@@ -175,3 +175,78 @@ A subsequent NDRS validation contained no remaining Critical missing Decision to
 This rule checks only whether the Decision to Treat date is missing.
 
 It does not implement the separate NDRS Warning rules concerning relationships between Decision to Treat, ECAD, referral date, planning date and radiotherapy priority.
+
+## RTDS-DQ-004: X654 without a radiotherapy delivery OPCS code
+
+### Status
+
+Implemented and validated against the November 2026 ARIA extracts.
+
+NDRS post-correction confirmation: pending final review of the latest Batch Report.
+
+### Dataset
+
+CSV1 Attendance
+
+### Field
+
+`RADIOTHERAPY_ATTENDANCE_PROCEDURE_OPCS`
+
+### Severity
+
+Critical
+
+### Rule
+
+Where the attendance OPCS field contains `X654`, it must also contain at least one of the following radiotherapy delivery OPCS codes:
+
+- `Y911` to `Y919`
+- `O441`
+- `O442`
+- `O448`
+- `O449`
+- `A107`
+
+OPCS values are treated as semicolon-separated codes. Surrounding whitespace is removed and comparisons are case-insensitive.
+
+Blank attendance OPCS values are not detected by this rule because the rule applies only where `X654` is present.
+
+The rule reports one finding per affected patient and includes the number of contributing attendance rows.
+
+### November 2026 validation
+
+Before source correction:
+
+- 6 affected patients;
+- 44 affected CSV1 attendance rows.
+
+The local rule reconciled exactly with the corresponding NDRS Critical
+`att_opcs_procs` population.
+
+After correcting the attendance OPCS coding in ARIA and generating fresh extracts:
+
+- 0 affected patients;
+- 0 contributing CSV1 attendance rows.
+
+The subsequent NDRS Batch Report contained no remaining Critical errors for
+X654 without an associated permitted delivery OPCS code.
+
+Remaining blank `att_opcs_procs` errors relate to separate unresolved
+CPOD/linkage cases and are outside the scope of RTDS-DQ-004.
+
+### ARIA correction
+
+Review the affected treatment attendance in Activity Capture.
+
+Confirm that `X654` is accompanied by the appropriate radiotherapy delivery OPCS code for the treatment delivered.
+
+Where the issue occurs repeatedly for the same treatment activity, review the ARIA activity configuration and automatic procedure-code assignment rather than correcting each attendance as an isolated issue.
+
+### Limitation
+
+This rule does not identify:
+
+- blank attendance OPCS values;
+- attendances where `X654` itself is missing;
+- attendance/exposure linkage failures;
+- whether the selected delivery code is clinically correct for the technique delivered.
