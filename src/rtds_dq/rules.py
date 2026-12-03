@@ -11,6 +11,7 @@ TRUST_PATIENT_IDENTIFIER_COLUMN = "TRUST_INTERNAL_SYSTEM_PATIENT_ID"
 TREATMENT_MODALITY_COLUMN = "RADIOTHERAPY_TREATMENT_MODALITY"
 DECISION_TO_TREAT_DATE_COLUMN = "DECISION_TO_TREAT_DATE_RADIOTHERAPY_TREATMENT_EPISODE"
 ADMINISTRATIVE_CATEGORY_COLUMN = "ADMINISTRATIVE_CATEGORY_CODE_RADIOTHERAPY"
+ANATOMICAL_TREATMENT_SITE_COLUMN = "ANATOMICAL_TREATMENT_SITE_RADIOTHERAPY"
 
 IDENTIFIER_COLUMNS = {
     "Episode": "RADIOTHERAPY_EPISODE_IDENTIFIER",
@@ -375,6 +376,58 @@ def find_missing_administrative_category(
                     else str(trust_internal_system_patient_id).strip()
                 ),
                 issue="Administrative category is missing.",
+                observed_values="<BLANK>",
+                source_row_count=len(patient_rows),
+            )
+        )
+
+    return findings
+
+
+def find_missing_anatomical_treatment_site(
+    prescription: pd.DataFrame,
+) -> list[ValidationFinding]:
+    """Return one DQ-006 finding per non-QC patient with a missing treatment site."""
+    anatomical_site = normalise_text(prescription[ANATOMICAL_TREATMENT_SITE_COLUMN])
+
+    missing_site = anatomical_site.eq("")
+    reportable_rows = missing_site & ~is_qc_patient(prescription)
+
+    invalid_rows = prescription.loc[reportable_rows].copy()
+
+    if invalid_rows.empty:
+        return []
+
+    findings: list[ValidationFinding] = []
+
+    grouped = invalid_rows.groupby(
+        [
+            LOCAL_PATIENT_IDENTIFIER_COLUMN,
+            TRUST_PATIENT_IDENTIFIER_COLUMN,
+        ],
+        dropna=False,
+        sort=True,
+    )
+
+    for (
+        local_patient_identifier,
+        trust_internal_system_patient_id,
+    ), patient_rows in grouped:
+        findings.append(
+            ValidationFinding(
+                rule_id="RTDS-DQ-006",
+                severity="Critical",
+                local_patient_identifier=(
+                    ""
+                    if pd.isna(local_patient_identifier)
+                    else str(local_patient_identifier).strip()
+                ),
+                trust_internal_system_patient_id=(
+                    ""
+                    if pd.isna(trust_internal_system_patient_id)
+                    else str(trust_internal_system_patient_id).strip()
+                ),
+                issue="Anatomical treatment site is missing.",
                 observed_values="<BLANK>",
                 source_row_count=len(patient_rows),
             )

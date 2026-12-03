@@ -324,3 +324,23 @@ This rule does not:
 - resolve the remaining CPOD-specific coding issue.
 
 The two known CPOD cases should not be changed solely to make this validation rule pass while the appropriate RTDS implementation is still being established.
+
+### November 2026 validation
+
+### November 2026 validation
+
+Before source correction:
+
+- 5 affected patients;
+- 89 contributing CSV2 source rows.
+
+Following correction of Anatomical Treatment Site at source in ARIA and generation of fresh RTDS extracts:
+
+- 0 affected patients;
+- 0 contributing CSV2 source rows.
+
+The subsequent NDRS Batch Report contained no remaining Critical missing
+Anatomical Treatment Site errors.
+
+This completed the validation cycle from local detection through source
+correction and independent NDRS confirmation.
