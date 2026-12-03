@@ -5,6 +5,7 @@ import pandas as pd
 from rtds_dq.rules import (
     find_invalid_identifier_linkage,
     find_invalid_treatment_modality,
+    find_missing_administrative_category,
     find_missing_decision_to_treat_date,
     find_missing_delivery_opcs,
 )
@@ -419,3 +420,48 @@ def test_dq004_groups_multiple_attendances_by_patient():
 
     assert len(findings) == 1
     assert findings[0].source_row_count == 2
+
+
+def test_dq005_returns_no_findings_when_administrative_category_present():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "ADMINISTRATIVE_CATEGORY_CODE_RADIOTHERAPY": ["01"],
+        }
+    )
+
+    findings = find_missing_administrative_category(attendance)
+
+    assert findings == []
+
+
+def test_dq005_flags_missing_administrative_category():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["P001"],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "ADMINISTRATIVE_CATEGORY_CODE_RADIOTHERAPY": [None],
+        }
+    )
+
+    findings = find_missing_administrative_category(attendance)
+
+    assert len(findings) == 1
+    assert findings[0].rule_id == "RTDS-DQ-005"
+    assert findings[0].severity == "Critical"
+    assert findings[0].observed_values == "<BLANK>"
+
+
+def test_dq005_excludes_qc_patient():
+    attendance = pd.DataFrame(
+        {
+            "LOCAL_PATIENT_IDENTIFIER": ["  ZQC001  "],
+            "TRUST_INTERNAL_SYSTEM_PATIENT_ID": ["1001"],
+            "ADMINISTRATIVE_CATEGORY_CODE_RADIOTHERAPY": [None],
+        }
+    )
+
+    findings = find_missing_administrative_category(attendance)
+
+    assert findings == []

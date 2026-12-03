@@ -132,7 +132,13 @@ A course may legitimately contain multiple plans, for example:
 
 ### Status
 
+### Status
+
 Implemented and validated against the November 2026 ARIA and NDRS extracts.
+
+The rule successfully identified non-QC patients where the derived RTDS Episode, Prescription, Plan and Exposure identifiers did not contain the expected `RHU.` prefix.
+
+Following correction of the underlying ARIA linkage, fresh extraction produced 0 affected patients / 0 source rows. Subsequent NDRS validation confirmed that the malformed identifier-chain Critical errors had cleared.
 
 ### Dataset
 
@@ -250,3 +256,71 @@ This rule does not identify:
 - attendances where `X654` itself is missing;
 - attendance/exposure linkage failures;
 - whether the selected delivery code is clinically correct for the technique delivered.
+
+## RTDS-DQ-005: Missing Administrative Category
+
+### Status
+
+Implemented and validated against the November 2026 ARIA and NDRS extracts.
+
+### Dataset
+
+CSV1 Attendance
+
+### Field
+
+`ADMINISTRATIVE_CATEGORY_CODE_RADIOTHERAPY`
+
+### Severity
+
+Critical
+
+### Rule
+
+For non-QC patients, the Administrative Category must be populated.
+
+A patient is considered a QC patient when `LOCAL_PATIENT_IDENTIFIER`, after trimming surrounding whitespace, starts with `z`. The comparison is case-insensitive.
+
+The rule reports one finding per affected patient and includes the number of contributing CSV1 attendance rows.
+
+This rule checks only whether Administrative Category is blank. It does not currently validate whether a populated Administrative Category contains a permitted RTDS value.
+
+### November 2026 validation
+
+Initial local validation identified:
+
+- 11 affected patients;
+- 39 contributing CSV1 attendance rows.
+
+Following correction of Administrative Category at source in ARIA and generation of fresh RTDS extracts, the result fell to:
+
+- 2 affected patients;
+- 30 contributing CSV1 attendance rows.
+
+The two remaining patients are the known Cervix Plan of the Day (CPOD) cases.
+
+The subsequent NDRS Batch Report confirmed that the only remaining Critical `privatepatientind: can't be blank` errors relate to those same two CPOD patients.
+
+The remaining CPOD Administrative Category behaviour is being treated as a separate implementation issue while the appropriate RTDS coding for CPOD is clarified.
+
+### ARIA correction guidance
+
+For an ordinary treatment record, review the affected patient's Administrative Category in ARIA and populate the appropriate value at source.
+
+After correction:
+
+1. re-run the ARIA RTDS Attendance extract;
+2. re-run the local validator;
+3. confirm that RTDS-DQ-005 no longer reports the affected patient;
+4. validate the fresh extract through NDRS.
+
+### Limitation
+
+This rule does not:
+
+- validate whether a populated Administrative Category contains a nationally permitted value;
+- determine the appropriate Administrative Category for a patient;
+- attempt to correct Administrative Category automatically;
+- resolve the remaining CPOD-specific coding issue.
+
+The two known CPOD cases should not be changed solely to make this validation rule pass while the appropriate RTDS implementation is still being established.

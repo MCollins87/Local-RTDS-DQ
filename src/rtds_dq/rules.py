@@ -10,6 +10,7 @@ LOCAL_PATIENT_IDENTIFIER_COLUMN = "LOCAL_PATIENT_IDENTIFIER"
 TRUST_PATIENT_IDENTIFIER_COLUMN = "TRUST_INTERNAL_SYSTEM_PATIENT_ID"
 TREATMENT_MODALITY_COLUMN = "RADIOTHERAPY_TREATMENT_MODALITY"
 DECISION_TO_TREAT_DATE_COLUMN = "DECISION_TO_TREAT_DATE_RADIOTHERAPY_TREATMENT_EPISODE"
+ADMINISTRATIVE_CATEGORY_COLUMN = "ADMINISTRATIVE_CATEGORY_CODE_RADIOTHERAPY"
 
 IDENTIFIER_COLUMNS = {
     "Episode": "RADIOTHERAPY_EPISODE_IDENTIFIER",
@@ -59,9 +60,9 @@ def normalise_text(series: pd.Series) -> pd.Series:
     return series.fillna("").astype(str).str.strip()
 
 
-def is_qc_patient(prescription: pd.DataFrame) -> pd.Series:
-    """Return whether each CSV2 row represents a QC patient."""
-    local_identifier = normalise_text(prescription[LOCAL_PATIENT_IDENTIFIER_COLUMN])
+def is_qc_patient(dataframe: pd.DataFrame) -> pd.Series:
+    """Return whether each row represents a QC patient."""
+    local_identifier = normalise_text(dataframe[LOCAL_PATIENT_IDENTIFIER_COLUMN])
 
     return local_identifier.str.lower().str.startswith(QC_PATIENT_PREFIX)
 
@@ -323,6 +324,58 @@ def find_missing_delivery_opcs(
                     "radiotherapy delivery OPCS code."
                 ),
                 observed_values="X654",
+                source_row_count=len(patient_rows),
+            )
+        )
+
+    return findings
+
+
+def find_missing_administrative_category(
+    attendance: pd.DataFrame,
+) -> list[ValidationFinding]:
+    """Return one DQ-005 finding per non-QC patient with a missing administrative category."""
+    administrative_category = normalise_text(attendance[ADMINISTRATIVE_CATEGORY_COLUMN])
+
+    missing_category = administrative_category.eq("")
+    reportable_rows = missing_category & ~is_qc_patient(attendance)
+
+    invalid_rows = attendance.loc[reportable_rows].copy()
+
+    if invalid_rows.empty:
+        return []
+
+    findings: list[ValidationFinding] = []
+
+    grouped = invalid_rows.groupby(
+        [
+            LOCAL_PATIENT_IDENTIFIER_COLUMN,
+            TRUST_PATIENT_IDENTIFIER_COLUMN,
+        ],
+        dropna=False,
+        sort=True,
+    )
+
+    for (
+        local_patient_identifier,
+        trust_internal_system_patient_id,
+    ), patient_rows in grouped:
+        findings.append(
+            ValidationFinding(
+                rule_id="RTDS-DQ-005",
+                severity="Critical",
+                local_patient_identifier=(
+                    ""
+                    if pd.isna(local_patient_identifier)
+                    else str(local_patient_identifier).strip()
+                ),
+                trust_internal_system_patient_id=(
+                    ""
+                    if pd.isna(trust_internal_system_patient_id)
+                    else str(trust_internal_system_patient_id).strip()
+                ),
+                issue="Administrative category is missing.",
+                observed_values="<BLANK>",
                 source_row_count=len(patient_rows),
             )
         )
